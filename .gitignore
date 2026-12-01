@@ -3,3 +3,4 @@
 **/outputs
 .env
 .python-version
+.vscode/
