@@ -1,6 +1,8 @@
+import sys
 import numpy as np
 from scipy.signal import convolve2d
 from utils.aoc_utils import AOCDay
+import itertools
 
 class Day9(AOCDay):
     def common(self):
@@ -92,6 +94,96 @@ class Day9(AOCDay):
                 cost += self.get_price(i, j)
         
         return cost
-                
+    
+    def follow(self, i, j, coming_from, seen):
+        # Cycle
+        if (i,j) in seen:
+            return None
+
+        letter = self.grid[i,j]
+        if letter == ".":
+            return (i,j,coming_from)
+
+        connections, _ = self.tiles[str(letter)]
+        result = connections - {coming_from}
+        if len(result) > 1:
+            print("AAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+
+        target = list(result)[0]
+
+        seen.append((i,j))
+
+        if target == "up":
+            return self.follow(i-1,j,"down",seen)
+        elif target == "down":
+            return self.follow(i+1,j,"up",seen)
+        elif target == "right":
+            return self.follow(i,j+1,"left",seen)
+        elif target == "left":
+            return self.follow(i,j-1,"right",seen)
+        
+        raise Exception("Sum tin wong")
+
+    def get_possibilities(self, i, j, coming_from):
+        possible_conn = self.check_possible_conn(i,j,include_dot=False)
+        if len(possible_conn) < 2:
+            possible_conn = self.check_possible_conn(i,j,include_dot=True)
+        all_pairs = [set([coming_from, x]) for x in possible_conn if x != coming_from]
+        possible_letters = [self.deduce(x) for x in all_pairs]
+        return [(i, j, coming_from, letter) for letter in possible_letters]
+
     def part2(self):
-        return 0
+        print(self.grid)
+        sys.setrecursionlimit(69696969)
+
+        # Follow an arbitrary point until the first dot
+        idx = np.argwhere(self.grid == "-")[0]
+        dot_i, dot_j, coming_from = self.follow(idx[0], idx[1], "right", []) # type: ignore
+
+        # Init stack with possibilities for first dot
+        placed = []
+        stack = [(0, p) for p in self.get_possibilities(dot_i, dot_j, coming_from)]
+
+        while stack:
+            # Pop stack
+            depth, (i,j,coming_from,letter) = stack.pop()
+
+            # Undo everything placed since this possibility was found
+            while len(placed) > depth:
+                self.grid[placed.pop()] = "."
+
+            # Place item in grid
+            self.grid[i,j] = letter
+            placed.append((i,j))
+            # print(self.grid)
+            
+            # Follow from the placed item to find the next dot
+            seen = []
+            result = self.follow(i, j, coming_from, seen)
+            
+            # Cycle detected
+            if result is None:
+                # Is it the solution?
+                if len(seen) == self.grid.shape[0] * self.grid.shape[1] - len(np.where(self.grid == "#")):
+                    break
+
+                # Dead end, we backtrac
+                continue
+
+            # Find possibilities for that dot
+            new_i,new_j,new_coming_from = result
+            possibilities = self.get_possibilities(new_i, new_j, new_coming_from)
+
+            # Put the new possibilities on the stack
+            stack.extend((len(placed), p) for p in possibilities)
+        
+        print(self.grid)
+
+        # Compute cost
+        n, m = self.grid.shape
+        cost = 0
+        for i in range(n):
+            for j in range(m):
+                cost += self.get_price(i, j)
+        
+        return cost
